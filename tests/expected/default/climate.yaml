@@ -1,0 +1,7 @@
+# DO NOT EDIT: Generated from: climate.yaml.jinja
+climate:
+  - platform: generic_thermostat
+    name: living_room
+
+  - platform: generic_thermostat
+    name: bedroom

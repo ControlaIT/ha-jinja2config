@@ -1,0 +1,4 @@
+# DO NOT EDIT: Generated from: binary_sensors.yaml.jinja
+binary_sensor:
+  - name: "Acme Thermostat Motion"
+    device_class: motion

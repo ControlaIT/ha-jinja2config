@@ -1,0 +1,6 @@
+{%- from '/config/partials/vars.jinja' import device_name -%}
+sensor:
+  - name: "{{ device_name }} Temperature"
+    unit_of_measurement: "°C"
+  - name: "{{ device_name }} Humidity"
+    unit_of_measurement: "%"

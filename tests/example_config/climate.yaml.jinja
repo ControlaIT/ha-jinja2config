@@ -1,0 +1,5 @@
+climate:
+{% for zone in ["living_room", "bedroom"] %}
+  - platform: generic_thermostat
+    name: {{ zone }}
+{% endfor %}

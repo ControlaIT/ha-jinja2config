@@ -1,0 +1,6 @@
+# DO NOT EDIT: Generated from: sensors.yaml.jinja
+sensor:
+  - name: "Acme Thermostat Temperature"
+    unit_of_measurement: "°C"
+  - name: "Acme Thermostat Humidity"
+    unit_of_measurement: "%"

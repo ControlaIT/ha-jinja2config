@@ -1,16 +1,9 @@
 #!/command/with-contenv bashio
-HASS_CONFIG_DIR=$(bashio::config 'config_dir')
+# shellcheck shell=bash
 
-if ! type j2 > /dev/null 2>&1; then
-  echo "jinjanator must be installed: pip install jinjanator (https://github.com/kpfleming/jinjanator)"
-  sleep 1
-  exit 1
-fi
-if ! type prettier > /dev/null 2>&1; then
-  echo "Prettier must be installed: apt-get install nodejs npm && npm install -g prettier"
-  sleep 1
-  exit 1
-fi
+# Directory holding the compiler helpers (j2_customizations.py, find_dependents.py).
+# Overridable so the functions below can be sourced and exercised by tests.
+JINJA2CONFIG_DIR="${JINJA2CONFIG_DIR:-/etc/jinja2config}"
 
 remove() {
   OUTPUT_FILE="$1${2/.jinja}"
@@ -27,7 +20,7 @@ compile() {
   echo "# DO NOT EDIT: Generated from: $2" > "$TEMP_OUTPUT_FILE"
   # Log any errors to an .errors.log file, delete if successful
   # Use j2 with customize file and no data
-  if j2 --customize /etc/jinja2config/j2_customizations.py "$1$2" >> "$TEMP_OUTPUT_FILE" 2> "$ERROR_LOG_FILE"; then
+  if j2 --customize "$JINJA2CONFIG_DIR/j2_customizations.py" "$1$2" >> "$TEMP_OUTPUT_FILE" 2> "$ERROR_LOG_FILE"; then
     mv "$TEMP_OUTPUT_FILE" "$OUTPUT_FILE"
     (rm -f "$ERROR_LOG_FILE" || true)
     echo "Formatting $OUTPUT_FILE with Prettier..."
@@ -44,17 +37,18 @@ compile() {
 recompile_dependents() {
   local changed="$1"
   local dependent
-  python3 /etc/jinja2config/find_dependents.py "$changed" "$HASS_CONFIG_DIR" | while read -r dependent; do
+  python3 "$JINJA2CONFIG_DIR/find_dependents.py" "$changed" "$HASS_CONFIG_DIR" | while read -r dependent; do
     [ -z "$dependent" ] && continue
     echo "$changed changed, recompiling dependent: $dependent"
     compile "$(dirname "$dependent")/" "$(basename "$dependent")"
   done
 }
 
-echo "Compiling Jinja templates to YAML: $HASS_CONFIG_DIR/**/*.yaml.jinja"
-inotifywait -q -m -r -e modify,delete,create,move "$HASS_CONFIG_DIR" | while read DIRECTORY EVENT FILE; do
+# Handle a single inotify event: "$1"=directory "$2"=event "$3"=file.
+handle_event() {
+  local DIRECTORY="$1" EVENT="$2" FILE="$3"
   # Watch every *.jinja (partials included), but skip generated side-files.
-  if [[ "$FILE" != *.jinja ]]; then continue; fi
+  if [[ "$FILE" != *.jinja ]]; then return; fi
 
   case $EVENT in
     MODIFY*|CREATE*|MOVED_TO*)
@@ -65,7 +59,33 @@ inotifywait -q -m -r -e modify,delete,create,move "$HASS_CONFIG_DIR" | while rea
       if [[ "$FILE" == *.yaml.jinja ]]; then remove "$DIRECTORY" "$FILE"; fi
       recompile_dependents "$DIRECTORY$FILE";;
   esac
-  sleep 0.5
-done
+}
 
-sleep 1
+main() {
+  if ! type j2 > /dev/null 2>&1; then
+    echo "jinjanator must be installed: pip install jinjanator (https://github.com/kpfleming/jinjanator)"
+    sleep 1
+    exit 1
+  fi
+  if ! type prettier > /dev/null 2>&1; then
+    echo "Prettier must be installed: apt-get install nodejs npm && npm install -g prettier"
+    sleep 1
+    exit 1
+  fi
+
+  HASS_CONFIG_DIR=$(bashio::config 'config_dir')
+
+  echo "Compiling Jinja templates to YAML: $HASS_CONFIG_DIR/**/*.yaml.jinja"
+  inotifywait -q -m -r -e modify,delete,create,move "$HASS_CONFIG_DIR" | while read DIRECTORY EVENT FILE; do
+    handle_event "$DIRECTORY" "$EVENT" "$FILE"
+    sleep 0.5
+  done
+
+  sleep 1
+}
+
+# Only start watching when executed directly; tests source this file to reach
+# the functions above without launching inotifywait.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi

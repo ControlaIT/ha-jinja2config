@@ -1,0 +1,4 @@
+{%- from '/config/partials/vars.jinja' import device_name -%}
+binary_sensor:
+  - name: "{{ device_name }} Motion"
+    device_class: motion

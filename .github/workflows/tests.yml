@@ -1,0 +1,18 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker build -f tests/Dockerfile -t ha-jinja2config-test .
+
+      - name: Run e2e tests
+        run: docker run --rm -v "$PWD":/app ha-jinja2config-test pytest /app/tests -v
