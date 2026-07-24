@@ -114,3 +114,38 @@ def test_custom_delimiters_partial_recompiles_dependents(harness):
 
     assert h.exists("greeting.yaml"), "custom-delimiter dependent was not recompiled"
     h.check("greeting.yaml")
+
+
+def test_recompile_dependents_clears_marker_and_error_log_on_success(harness):
+    """A clean recompile leaves no marker or error log behind."""
+    h = harness()
+    _compile(h, "sensors.yaml.jinja", "binary_sensors.yaml.jinja")
+
+    h.fire("MODIFY", "partials/vars.jinja")
+
+    assert not h.exists("partials/vars.jinja.recompiling"), \
+        "marker should be removed once recompiling finishes"
+    assert not h.exists("partials/vars.jinja.recompile-errors.log"), \
+        "no error log expected when all dependents compile cleanly"
+
+
+def test_recompile_dependents_leaves_error_log_when_a_dependent_fails(harness):
+    """If any dependent fails to recompile, an error log is left for the changed partial."""
+    h = harness()
+    _compile(h, "sensors.yaml.jinja", "binary_sensors.yaml.jinja")
+
+    # Break one dependent so it fails to recompile when the shared partial changes.
+    h.write(
+        "sensors.yaml.jinja",
+        "{%- from '/config/partials/vars.jinja' import device_name -%}\n"
+        "{{ device_name | no_such_filter }}\n",
+    )
+
+    h.fire("MODIFY", "partials/vars.jinja")
+
+    assert not h.exists("partials/vars.jinja.recompiling"), \
+        "marker should always be removed once recompiling finishes"
+    assert h.exists("partials/vars.jinja.recompile-errors.log"), \
+        "an error log should be left when a dependent fails"
+    # The still-valid dependent should have compiled fine despite the other's failure.
+    h.check("binary_sensors.yaml")

@@ -25,23 +25,52 @@ compile() {
     (rm -f "$ERROR_LOG_FILE" || true)
     echo "Formatting $OUTPUT_FILE with Prettier..."
     prettier --write "$OUTPUT_FILE" --log-level warn || true
+    return 0
   else
     (rm -f "$TEMP_OUTPUT_FILE" || true)
     (rm -f "$OUTPUT_FILE" || true)
     echo "Error compiling $1$2!"
     if [ -f "$ERROR_LOG_FILE" ]; then cat "$ERROR_LOG_FILE" >&2; fi
+    return 1
   fi
 }
 
 # Recompile every *.yaml.jinja file that (transitively) imports $1.
+#
+# While the dependent chain is being recompiled, a "$changed.recompiling"
+# marker file exists alongside the changed file so it's obvious a multi-file
+# recompile is in progress. Once done, the marker is removed; a
+# "$changed.recompile-errors.log" file is left behind if any dependent failed
+# to compile, or removed if they all succeeded.
 recompile_dependents() {
   local changed="$1"
   local dependent
-  python3 "$JINJA2CONFIG_DIR/find_dependents.py" "$changed" "$HASS_CONFIG_DIR" | while read -r dependent; do
+  local marker="$changed.recompiling"
+  local error_log="$changed.recompile-errors.log"
+  local any_dependents=0
+  local had_error=0
+
+  while IFS= read -r dependent; do
     [ -z "$dependent" ] && continue
+    if [ "$any_dependents" -eq 0 ]; then
+      any_dependents=1
+      echo "Recompiling dependents of $changed..." > "$marker"
+    fi
     echo "$changed changed, recompiling dependent: $dependent"
-    compile "$(dirname "$dependent")/" "$(basename "$dependent")"
-  done
+    if ! compile "$(dirname "$dependent")/" "$(basename "$dependent")"; then
+      had_error=1
+    fi
+  done < <(python3 "$JINJA2CONFIG_DIR/find_dependents.py" "$changed" "$HASS_CONFIG_DIR")
+
+  if [ "$any_dependents" -eq 1 ]; then
+    if [ "$had_error" -eq 1 ]; then
+      echo "One or more dependents of $changed failed to compile, see $error_log"
+      echo "One or more dependents of $changed failed to compile" > "$error_log"
+    else
+      rm -f "$error_log"
+    fi
+    rm -f "$marker"
+  fi
 }
 
 # Handle a single inotify event: "$1"=directory "$2"=event "$3"=file.

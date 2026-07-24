@@ -72,6 +72,12 @@ discovered by parsing the templates, so all import forms (``from``, ``import``, 
 ``extends``) are recognised, custom delimiters are respected, and references inside comments are
 ignored.
 
+While that recompile is in progress, a ``<partial>.recompiling`` marker file appears next to the
+changed partial so it's obvious a multi-file recompile is under way. Once it finishes, the marker
+is removed; if any dependent failed to compile, a ``<partial>.recompile-errors.log`` file is left
+behind (each failing dependent still has its own ``.errors.log`` too), otherwise no error file is
+left at all.
+
 ## Example
 
 I set up smart thermostats to control the underfloor heating for multiple rooms, requiring a certain amount of similar config per room. Using a template the amount of hand written yaml is greatly reduced, making it easier to manage and change as needed.
